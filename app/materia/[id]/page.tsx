@@ -19,30 +19,10 @@ import { Progress } from "@/components/ui/progress"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { getCurrentUser } from "@/lib/auth"
+import { loadProgress, type SubjectProgress } from "@/lib/progress"
 import { getSubjectById, type Subject } from "@/lib/terms-data"
 
-interface SubjectProgress {
-  xp: number
-  currentLevel: number
-  completedExercises: string[]
-  learnedTerms: string[]
-  correctAnswers: number
-  totalAnswers: number
-  completedLevels: number[]
-}
 
-const STORAGE_KEY_PREFIX = "codenglish_progress_"
-
-function loadProgress(subjectId: string): SubjectProgress {
-  if (typeof window === "undefined") {
-    return { xp: 0, currentLevel: 1, completedExercises: [], learnedTerms: [], correctAnswers: 0, totalAnswers: 0, completedLevels: [] }
-  }
-  const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}${subjectId}`)
-  if (saved) {
-    try { return JSON.parse(saved) } catch { /* empty */ }
-  }
-  return { xp: 0, currentLevel: 1, completedExercises: [], learnedTerms: [], correctAnswers: 0, totalAnswers: 0, completedLevels: [] }
-}
 
 const subjectColors: Record<string, { primary: string; bg: string; glow: string }> = {
   "programacion": { primary: "text-emerald-400", bg: "from-emerald-500/20 to-emerald-600/10", glow: "glow-emerald" },
@@ -60,20 +40,25 @@ export default function SubjectPage({ params }: { params: Promise<{ id: string }
   const [selectedLevel, setSelectedLevel] = useState<number | null>(null)
 
   useEffect(() => {
-    const user = getCurrentUser()
-    if (!user) {
-      router.replace("/login")
-      return
+    async function loadData() {
+      const user = await getCurrentUser()
+      if (!user) {
+        router.replace("/login")
+        return
+      }
+
+      const subjectData = getSubjectById(id)
+      if (!subjectData) {
+        router.replace("/dashboard")
+        return
+      }
+
+      setSubject(subjectData)
+      const prog = await loadProgress(id)
+      setProgress(prog)
     }
 
-    const subjectData = getSubjectById(id)
-    if (!subjectData) {
-      router.replace("/dashboard")
-      return
-    }
-
-    setSubject(subjectData)
-    setProgress(loadProgress(id))
+    loadData()
   }, [id, router])
 
   if (!subject || !progress) {

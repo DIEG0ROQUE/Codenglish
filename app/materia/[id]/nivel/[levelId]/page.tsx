@@ -18,30 +18,10 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { getCurrentUser } from "@/lib/auth"
+import { loadProgress, type SubjectProgress } from "@/lib/progress"
 import { getSubjectById, type Term } from "@/lib/terms-data"
 
-interface SubjectProgress {
-  xp: number
-  currentLevel: number
-  completedExercises: string[]
-  learnedTerms: string[]
-  correctAnswers: number
-  totalAnswers: number
-  completedLevels: number[]
-}
 
-const STORAGE_KEY_PREFIX = "codenglish_progress_"
-
-function loadProgress(subjectId: string): SubjectProgress {
-  if (typeof window === "undefined") {
-    return { xp: 0, currentLevel: 1, completedExercises: [], learnedTerms: [], correctAnswers: 0, totalAnswers: 0, completedLevels: [] }
-  }
-  const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}${subjectId}`)
-  if (saved) {
-    try { return JSON.parse(saved) } catch { /* empty */ }
-  }
-  return { xp: 0, currentLevel: 1, completedExercises: [], learnedTerms: [], correctAnswers: 0, totalAnswers: 0, completedLevels: [] }
-}
 
 const games = [
   {
@@ -102,27 +82,32 @@ export default function LevelPage({ params }: { params: Promise<{ id: string; le
   const [progress, setProgress] = useState<SubjectProgress | null>(null)
 
   useEffect(() => {
-    const user = getCurrentUser()
-    if (!user) {
-      router.replace("/login")
-      return
+    async function loadData() {
+      const user = await getCurrentUser()
+      if (!user) {
+        router.replace("/login")
+        return
+      }
+
+      const subject = getSubjectById(id)
+      if (!subject) {
+        router.replace("/dashboard")
+        return
+      }
+
+      const level = subject.levels.find((l) => l.id === parseInt(levelId))
+      if (!level) {
+        router.replace(`/materia/${id}`)
+        return
+      }
+
+      setLevelName(level.name)
+      setTerms(level.terms)
+      const prog = await loadProgress(id)
+      setProgress(prog)
     }
 
-    const subject = getSubjectById(id)
-    if (!subject) {
-      router.replace("/dashboard")
-      return
-    }
-
-    const level = subject.levels.find((l) => l.id === parseInt(levelId))
-    if (!level) {
-      router.replace(`/materia/${id}`)
-      return
-    }
-
-    setLevelName(level.name)
-    setTerms(level.terms)
-    setProgress(loadProgress(id))
+    loadData()
   }, [id, levelId, router])
 
   if (!progress || terms.length === 0) {

@@ -3,6 +3,7 @@
 import { useState, useEffect, use } from "react"
 import { useRouter } from "next/navigation"
 import { getCurrentUser } from "@/lib/auth"
+import { loadProgress, saveProgress, type SubjectProgress } from "@/lib/progress"
 import { getSubjectById, type Term } from "@/lib/terms-data"
 import { FlashcardsGame } from "@/components/games/flashcards"
 import { QuizGame } from "@/components/games/quiz"
@@ -10,32 +11,7 @@ import { WordSearchGame } from "@/components/games/word-search"
 import { MemoryGame } from "@/components/games/memory"
 import { CrosswordGame } from "@/components/games/crossword"
 
-interface SubjectProgress {
-  xp: number
-  currentLevel: number
-  completedExercises: string[]
-  learnedTerms: string[]
-  correctAnswers: number
-  totalAnswers: number
-  completedLevels: number[]
-}
 
-const STORAGE_KEY_PREFIX = "codenglish_progress_"
-
-function loadProgress(subjectId: string): SubjectProgress {
-  if (typeof window === "undefined") {
-    return { xp: 0, currentLevel: 1, completedExercises: [], learnedTerms: [], correctAnswers: 0, totalAnswers: 0, completedLevels: [] }
-  }
-  const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}${subjectId}`)
-  if (saved) {
-    try { return JSON.parse(saved) } catch { /* empty */ }
-  }
-  return { xp: 0, currentLevel: 1, completedExercises: [], learnedTerms: [], correctAnswers: 0, totalAnswers: 0, completedLevels: [] }
-}
-
-function saveProgress(subjectId: string, progress: SubjectProgress) {
-  localStorage.setItem(`${STORAGE_KEY_PREFIX}${subjectId}`, JSON.stringify(progress))
-}
 
 export default function GamePage({ params }: { params: Promise<{ id: string; levelId: string; gameId: string }> }) {
   const { id, levelId, gameId } = use(params)
@@ -45,31 +21,35 @@ export default function GamePage({ params }: { params: Promise<{ id: string; lev
   const [isLoading, setIsLoading] = useState(true)
 
   useEffect(() => {
-    const user = getCurrentUser()
-    if (!user) {
-      router.replace("/login")
-      return
+    async function loadData() {
+      const user = await getCurrentUser()
+      if (!user) {
+        router.replace("/login")
+        return
+      }
+
+      const subject = getSubjectById(id)
+      if (!subject) {
+        router.replace("/dashboard")
+        return
+      }
+
+      const level = subject.levels.find((l) => l.id === parseInt(levelId))
+      if (!level) {
+        router.replace(`/materia/${id}`)
+        return
+      }
+
+      setLevelName(level.name)
+      setTerms(level.terms)
+      setIsLoading(false)
     }
 
-    const subject = getSubjectById(id)
-    if (!subject) {
-      router.replace("/dashboard")
-      return
-    }
-
-    const level = subject.levels.find((l) => l.id === parseInt(levelId))
-    if (!level) {
-      router.replace(`/materia/${id}`)
-      return
-    }
-
-    setLevelName(level.name)
-    setTerms(level.terms)
-    setIsLoading(false)
+    loadData()
   }, [id, levelId, router])
 
-  const handleGameComplete = (xpEarned: number, learnedTermIds: string[], correct: number, total: number) => {
-    const progress = loadProgress(id)
+  const handleGameComplete = async (xpEarned: number, learnedTermIds: string[], correct: number, total: number) => {
+    const progress = await loadProgress(id)
     
     // Update XP
     progress.xp += xpEarned
@@ -105,7 +85,7 @@ export default function GamePage({ params }: { params: Promise<{ id: string; lev
       }
     }
     
-    saveProgress(id, progress)
+    await saveProgress(id, progress)
   }
 
   const handleBack = () => {

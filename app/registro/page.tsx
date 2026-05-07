@@ -75,7 +75,7 @@ export default function RegistroPage() {
     }
 
     // Registrar usuario
-    const result = registerUser(
+    const result = await registerUser(
       formData.numeroControl,
       formData.name,
       formData.email,
@@ -85,7 +85,7 @@ export default function RegistroPage() {
 
     if (result.success) {
       // Iniciar sesión automáticamente después del registro
-      loginUser(formData.numeroControl, formData.password)
+      await loginUser(formData.numeroControl, formData.password)
       router.push("/dashboard")
     } else {
       setError(result.message)

@@ -21,6 +21,7 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Progress } from "@/components/ui/progress"
 import { cn } from "@/lib/utils"
 import { getCurrentUser, logoutUser } from "@/lib/auth"
+import { loadProgress } from "@/lib/progress"
 
 const subjectsConfig = [
   {
@@ -94,18 +95,7 @@ interface SubjectProgress {
   totalAnswers: number
 }
 
-const STORAGE_KEY_PREFIX = "codenglish_progress_"
 
-function loadProgress(subjectId: string): SubjectProgress {
-  if (typeof window === "undefined") {
-    return { xp: 0, currentLevel: 1, completedExercises: [], learnedTerms: [], correctAnswers: 0, totalAnswers: 0 }
-  }
-  const saved = localStorage.getItem(`${STORAGE_KEY_PREFIX}${subjectId}`)
-  if (saved) {
-    try { return JSON.parse(saved) } catch { /* empty */ }
-  }
-  return { xp: 0, currentLevel: 1, completedExercises: [], learnedTerms: [], correctAnswers: 0, totalAnswers: 0 }
-}
 
 export default function Dashboard() {
   const router = useRouter()
@@ -119,38 +109,43 @@ export default function Dashboard() {
   })
 
   useEffect(() => {
-    const user = getCurrentUser()
-    if (!user) {
-      router.replace("/login")
-      return
+    async function loadData() {
+      const user = await getCurrentUser()
+      if (!user) {
+        router.replace("/login")
+        return
+      }
+      // Mostrar solo el primer nombre
+      const firstName = user.name.split(" ")[0]
+      setUserName(firstName)
+
+      const progresses = await Promise.all(subjectsConfig.map(s => loadProgress(s.id)))
+
+      const updatedSubjects = subjectsConfig.map((subject, index) => {
+        const progress = progresses[index]
+        const totalExercises = 60 // 5 levels * 12 terms
+        const progressPercent = Math.round((progress.completedExercises.length / totalExercises) * 100)
+        return { ...subject, progress: progressPercent, currentLevel: progress.currentLevel, xp: progress.xp }
+      })
+      setSubjectsWithProgress(updatedSubjects)
+
+      let totalXP = 0, totalTerms = 0, totalCorrect = 0, totalAnswers = 0
+      progresses.forEach(progress => {
+        totalXP += progress.xp
+        totalTerms += progress.learnedTerms.length
+        totalCorrect += progress.correctAnswers
+        totalAnswers += progress.totalAnswers
+      })
+      const globalLevel = Math.floor(totalXP / 500) + 1
+      const accuracy = totalAnswers > 0 ? Math.round((totalCorrect / totalAnswers) * 100) : 0
+      setGlobalStats({ totalXP, totalTerms, globalLevel, accuracy, streak: 0 })
     }
-    // Mostrar solo el primer nombre
-    const firstName = user.name.split(" ")[0]
-    setUserName(firstName)
 
-    const updatedSubjects = subjectsConfig.map(subject => {
-      const progress = loadProgress(subject.id)
-      const totalExercises = 60 // 5 levels * 12 terms
-      const progressPercent = Math.round((progress.completedExercises.length / totalExercises) * 100)
-      return { ...subject, progress: progressPercent, currentLevel: progress.currentLevel, xp: progress.xp }
-    })
-    setSubjectsWithProgress(updatedSubjects)
-
-    let totalXP = 0, totalTerms = 0, totalCorrect = 0, totalAnswers = 0
-    subjectsConfig.forEach(subject => {
-      const progress = loadProgress(subject.id)
-      totalXP += progress.xp
-      totalTerms += progress.learnedTerms.length
-      totalCorrect += progress.correctAnswers
-      totalAnswers += progress.totalAnswers
-    })
-    const globalLevel = Math.floor(totalXP / 500) + 1
-    const accuracy = totalAnswers > 0 ? Math.round((totalCorrect / totalAnswers) * 100) : 0
-    setGlobalStats({ totalXP, totalTerms, globalLevel, accuracy, streak: 0 })
+    loadData()
   }, [router])
 
-  const handleLogout = () => {
-    logoutUser()
+  const handleLogout = async () => {
+    await logoutUser()
     router.replace("/login")
   }
 

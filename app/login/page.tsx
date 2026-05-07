@@ -31,7 +31,7 @@ export default function LoginPage() {
     }
 
     // Intentar iniciar sesión
-    const result = loginUser(numeroControl, password)
+    const result = await loginUser(numeroControl, password)
 
     if (result.success) {
       router.push("/dashboard")
